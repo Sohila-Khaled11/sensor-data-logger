@@ -1,0 +1,1483 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sensor Data Logger — Embedded &amp; IoT Telemetry</title>
+  <style>
+    /* =========================================================================
+       1. DESIGN TOKENS & TECHNICAL TELEMETRY PALETTE
+       Crisp alabaster-slate instrument surface with high-contrast slate ink,
+       cobalt signal accent, emerald valid status, amber/crimson fault flags.
+       ========================================================================= */
+    :root {
+      --bg-canvas: #f2f5f8;
+      --bg-surface: #ffffff;
+      --bg-panel: #f8fafc;
+      --bg-hover: #eef2f6;
+      --ink-primary: #0f172a;
+      --ink-secondary: #475569;
+      --ink-muted: #64748b;
+      --border-subtle: #e2e8f0;
+      --border-strong: #cbd5e1;
+
+      --accent-signal: #0284c7;
+      --accent-signal-hover: #0369a1;
+      --accent-signal-soft: #e0f2fe;
+
+      --valid-text: #15803d;
+      --valid-bg: #dcfce7;
+      --valid-border: #bbf7d0;
+
+      --warn-text: #b45309;
+      --warn-bg: #fef3c7;
+      --warn-border: #fde68a;
+
+      --invalid-text: #b91c1c;
+      --invalid-bg: #fee2e2;
+      --invalid-border: #fecaca;
+
+      --radius-sm: 8px;
+      --radius-md: 12px;
+      --radius-lg: 16px;
+      --radius-pill: 999px;
+
+      --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px -12px rgba(15, 23, 42, 0.08);
+      --shadow-focus: 0 0 0 3px rgba(2, 132, 199, 0.22);
+
+      --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      --transition-fast: 140ms ease;
+    }
+
+    /* =========================================================================
+       2. BASE & RESET
+       ========================================================================= */
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: var(--font-sans);
+      font-size: 15px;
+      line-height: 1.5;
+      color: var(--ink-primary);
+      background-color: var(--bg-canvas);
+      padding: 18px 14px 56px;
+    }
+
+    button,
+    input,
+    select {
+      font: inherit;
+      color: inherit;
+    }
+
+    button {
+      cursor: pointer;
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--accent-signal);
+      outline-offset: 2px;
+    }
+
+    .mono {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* =========================================================================
+       3. HEADER & LIVE LOGGING STATUS
+       ========================================================================= */
+    .shell {
+      width: 100%;
+      max-width: 1120px;
+      margin: 0 auto;
+    }
+
+    .top-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 14px 20px;
+      margin-bottom: 18px;
+    }
+
+    .eyebrow {
+      display: inline-block;
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.09em;
+      text-transform: uppercase;
+      color: var(--accent-signal);
+      margin-bottom: 4px;
+    }
+
+    .page-title {
+      margin: 0;
+      font-size: clamp(1.55rem, 3.5vw, 2.1rem);
+      font-weight: 800;
+      letter-spacing: -0.025em;
+      line-height: 1.15;
+    }
+
+    .page-subtitle {
+      margin: 4px 0 0;
+      color: var(--ink-secondary);
+      font-size: 0.92rem;
+    }
+
+    .stream-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 14px;
+      border-radius: var(--radius-pill);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      font-size: 0.84rem;
+      font-weight: 600;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
+
+    .status-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--ink-muted);
+    }
+
+    .stream-badge.is-running .status-dot {
+      background: #16a34a;
+      box-shadow: 0 0 0 4px rgba(22, 163, 74, 0.18);
+      animation: pulse 1.6s infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.45; }
+    }
+
+    /* =========================================================================
+       4. CARDS & CONTROLS GRID
+       ========================================================================= */
+    .card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-lg);
+      box-shadow: var(--shadow-card);
+    }
+
+    .controls-card {
+      padding: 18px;
+      margin-bottom: 18px;
+    }
+
+    @media (min-width: 768px) {
+      .controls-card {
+        padding: 22px;
+      }
+    }
+
+    .controls-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 14px;
+    }
+
+    @media (min-width: 640px) {
+      .controls-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (min-width: 980px) {
+      .controls-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+      }
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    .field-label {
+      font-size: 0.8rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--ink-secondary);
+    }
+
+    .input,
+    .select {
+      width: 100%;
+      min-height: 42px;
+      padding: 8px 11px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      background: var(--bg-surface);
+      font-size: 0.92rem;
+      transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+    }
+
+    .input:focus,
+    .select:focus {
+      outline: none;
+      border-color: var(--accent-signal);
+      box-shadow: var(--shadow-focus);
+    }
+
+    .interval-row {
+      display: grid;
+      grid-template-columns: 1fr 92px;
+      gap: 8px;
+    }
+
+    .range-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .action-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-top: 16px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border-subtle);
+    }
+
+    .btn-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-height: 40px;
+      padding: 8px 14px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      background: var(--bg-surface);
+      font-size: 0.875rem;
+      font-weight: 600;
+      transition: background-color var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast);
+    }
+
+    .btn:hover:not(:disabled) {
+      background: var(--bg-hover);
+    }
+
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    .btn-start {
+      background: var(--accent-signal);
+      border-color: var(--accent-signal);
+      color: #ffffff;
+    }
+
+    .btn-start:hover:not(:disabled) {
+      background: var(--accent-signal-hover);
+    }
+
+    .btn-inject {
+      background: var(--warn-bg);
+      border-color: var(--warn-border);
+      color: var(--warn-text);
+    }
+
+    .btn-inject:hover:not(:disabled) {
+      background: #fde68a;
+    }
+
+    .btn-danger {
+      color: var(--invalid-text);
+      border-color: var(--invalid-border);
+      background: var(--bg-surface);
+    }
+
+    .btn-danger:hover:not(:disabled) {
+      background: var(--invalid-bg);
+    }
+
+    /* =========================================================================
+       5. SUMMARY STATISTICS GRID
+       ========================================================================= */
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    @media (min-width: 640px) {
+      .stats-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+    }
+
+    @media (min-width: 980px) {
+      .stats-grid {
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+      }
+    }
+
+    .stat-card {
+      padding: 14px 16px;
+      border-radius: var(--radius-md);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+    }
+
+    .stat-label {
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--ink-muted);
+      margin-bottom: 4px;
+    }
+
+    .stat-value {
+      font-family: var(--font-mono);
+      font-size: 1.25rem;
+      font-weight: 700;
+      color: var(--ink-primary);
+      line-height: 1.2;
+    }
+
+    .stat-sub {
+      font-size: 0.75rem;
+      color: var(--ink-secondary);
+      margin-top: 3px;
+    }
+
+    .stat-card.is-valid .stat-value {
+      color: var(--valid-text);
+    }
+
+    .stat-card.is-invalid .stat-value {
+      color: var(--invalid-text);
+    }
+
+    /* =========================================================================
+       6. TELEMETRY TABLE & FILTER BAR
+       ========================================================================= */
+    .table-card {
+      overflow: hidden;
+    }
+
+    .table-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 16px 18px;
+      border-bottom: 1px solid var(--border-subtle);
+      background: var(--bg-panel);
+    }
+
+    .table-title {
+      margin: 0;
+      font-size: 1rem;
+      font-weight: 700;
+    }
+
+    .filter-pills {
+      display: inline-flex;
+      background: var(--bg-canvas);
+      padding: 3px;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--border-subtle);
+    }
+
+    .pill-btn {
+      padding: 5px 12px;
+      border: none;
+      border-radius: var(--radius-pill);
+      background: transparent;
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--ink-secondary);
+      transition: background-color var(--transition-fast), color var(--transition-fast);
+    }
+
+    .pill-btn[aria-pressed="true"] {
+      background: var(--bg-surface);
+      color: var(--ink-primary);
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+    }
+
+    .table-wrap {
+      width: 100%;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: left;
+      min-width: 760px;
+    }
+
+    th {
+      padding: 10px 14px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--ink-muted);
+      background: var(--bg-panel);
+      border-bottom: 1px solid var(--border-subtle);
+      white-space: nowrap;
+    }
+
+    td {
+      padding: 11px 14px;
+      font-size: 0.86rem;
+      border-bottom: 1px solid var(--border-subtle);
+      vertical-align: middle;
+    }
+
+    tr:last-child td {
+      border-bottom: none;
+    }
+
+    tr.row-invalid {
+      background: rgba(254, 226, 226, 0.24);
+    }
+
+    tr.row-adjusted {
+      background: rgba(254, 243, 199, 0.28);
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: var(--radius-pill);
+      font-size: 0.72rem;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .badge-valid {
+      background: var(--valid-bg);
+      color: var(--valid-text);
+      border: 1px solid var(--valid-border);
+    }
+
+    .badge-invalid {
+      background: var(--invalid-bg);
+      color: var(--invalid-text);
+      border: 1px solid var(--invalid-border);
+    }
+
+    .badge-adjusted {
+      background: var(--warn-bg);
+      color: var(--warn-text);
+      border: 1px solid var(--warn-border);
+    }
+
+    .empty-box {
+      padding: 40px 20px;
+      text-align: center;
+      color: var(--ink-secondary);
+    }
+
+    .empty-box[hidden] {
+      display: none;
+    }
+
+    /* =========================================================================
+       7. NOTICE BANNER & INLINE CONFIRMATION BAR
+       ========================================================================= */
+    .notice-bar {
+      margin-top: 12px;
+      padding: 10px 14px;
+      border-radius: var(--radius-sm);
+      font-size: 0.85rem;
+      background: var(--accent-signal-soft);
+      color: var(--accent-signal-hover);
+      border: 1px solid #bae6fd;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .notice-bar.is-error {
+      background: var(--invalid-bg);
+      color: var(--invalid-text);
+      border-color: var(--invalid-border);
+    }
+
+    .notice-bar[hidden] {
+      display: none;
+    }
+
+    .confirm-strip {
+      display: inline-flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: var(--radius-sm);
+      background: var(--invalid-bg);
+      border: 1px solid var(--invalid-border);
+      color: var(--invalid-text);
+      font-size: 0.82rem;
+      font-weight: 600;
+    }
+
+    .confirm-strip[hidden] {
+      display: none;
+    }
+
+    .footer-note {
+      margin-top: 14px;
+      text-align: center;
+      font-size: 0.8rem;
+      color: var(--ink-muted);
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <!-- Header -->
+    <header class="top-header">
+      <div>
+        <span class="eyebrow">Embedded Systems &amp; IoT Telemetry</span>
+        <h1 class="page-title">Sensor Data Logger</h1>
+        <p class="page-subtitle">Interval sampling, validation &amp; fault handling, local persistence, and CSV/JSON export.</p>
+      </div>
+      <div id="streamBadge" class="stream-badge" role="status" aria-live="polite">
+        <span class="status-dot" aria-hidden="true"></span>
+        <span id="streamStatusText">Paused · 1000 ms</span>
+      </div>
+    </header>
+
+    <!-- Sensor & Sampling Configuration Card -->
+    <section class="card controls-card" aria-label="Sensor and sampling controls">
+      <div class="controls-grid">
+        <!-- Sensor Type -->
+        <div class="field">
+          <label class="field-label" for="sensorType">Sensor Channel</label>
+          <select id="sensorType" class="select">
+            <option value="temperature">Temperature (°C)</option>
+            <option value="humidity">Humidity (% RH)</option>
+            <option value="pressure">Barometric Pressure (hPa)</option>
+            <option value="voltage">Bus Voltage (V)</option>
+          </select>
+        </div>
+
+        <!-- Sampling Interval -->
+        <div class="field">
+          <label class="field-label" for="intervalValue">Sampling Interval</label>
+          <div class="interval-row">
+            <input
+              id="intervalValue"
+              type="number"
+              class="input mono"
+              min="100"
+              step="50"
+              value="1000"
+              aria-label="Interval duration"
+            />
+            <select id="intervalUnit" class="select" aria-label="Interval unit">
+              <option value="ms" selected>ms</option>
+              <option value="s">sec</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Valid Range Min / Max -->
+        <div class="field">
+          <label class="field-label" for="validMin">Valid Range (Min / Max)</label>
+          <div class="range-row">
+            <input
+              id="validMin"
+              type="number"
+              class="input mono"
+              step="any"
+              aria-label="Valid minimum value"
+            />
+            <input
+              id="validMax"
+              type="number"
+              class="input mono"
+              step="any"
+              aria-label="Valid maximum value"
+            />
+          </div>
+        </div>
+
+        <!-- Invalid Handling Mode -->
+        <div class="field">
+          <label class="field-label" for="faultMode">Invalid Value Policy</label>
+          <select id="faultMode" class="select">
+            <option value="flag_quarantine">Flag &amp; Quarantine (Exclude from Valid Stats)</option>
+            <option value="clamp">Clamp to Valid Range (Flagged as Adjusted)</option>
+            <option value="interpolate">Linear Interpolate from Last Valid (Flagged)</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Primary Actions & Export / Reset -->
+      <div class="action-bar">
+        <div class="btn-group">
+          <button type="button" id="toggleLogBtn" class="btn btn-start">Start Logging</button>
+          <button type="button" id="stepBtn" class="btn">Step Once</button>
+          <button type="button" id="injectFaultBtn" class="btn btn-inject" title="Simulate an out-of-range, NaN, or sensor bus fault">
+            Inject Fault Reading
+          </button>
+        </div>
+
+        <div class="btn-group">
+          <button type="button" id="exportCsvBtn" class="btn">Export CSV</button>
+          <button type="button" id="exportJsonBtn" class="btn">Export JSON</button>
+          <button type="button" id="clearStorageBtn" class="btn btn-danger">Clear Log</button>
+        </div>
+      </div>
+
+      <!-- Inline Confirmation Strip for Clearing Storage -->
+      <div id="confirmClearStrip" class="confirm-strip" role="alert" hidden>
+        <span>Delete all stored readings from memory and localStorage?</span>
+        <button type="button" id="confirmClearYes" class="btn btn-danger" style="min-height:32px;padding:4px 10px;">
+          Yes, Clear All
+        </button>
+        <button type="button" id="confirmClearNo" class="btn" style="min-height:32px;padding:4px 10px;">
+          Cancel
+        </button>
+      </div>
+
+      <!-- Status / Validation Notice -->
+      <div id="noticeBar" class="notice-bar" role="status" aria-live="polite" hidden></div>
+    </section>
+
+    <!-- Summary Statistics -->
+    <section class="stats-grid" aria-label="Telemetry summary statistics">
+      <div class="stat-card">
+        <div class="stat-label">Total Readings</div>
+        <div id="statTotal" class="stat-value">0</div>
+        <div id="statIntervalInfo" class="stat-sub">Persisted locally</div>
+      </div>
+
+      <div class="stat-card is-valid">
+        <div class="stat-label">Valid Readings</div>
+        <div id="statValidCount" class="stat-value">0</div>
+        <div id="statValidRatio" class="stat-sub">0% valid rate</div>
+      </div>
+
+      <div class="stat-card is-invalid">
+        <div class="stat-label">Invalid / Flagged</div>
+        <div id="statInvalidCount" class="stat-value">0</div>
+        <div class="stat-sub">Excluded from valid stats</div>
+      </div>
+
+      <div class="stat-card">
+        <div class="stat-label">Valid Min</div>
+        <div id="statMin" class="stat-value">—</div>
+        <div id="statUnitMin" class="stat-sub">No valid data</div>
+      </div>
+
+      <div class="stat-card">
+        <div class="stat-label">Valid Max</div>
+        <div id="statMax" class="stat-value">—</div>
+        <div id="statUnitMax" class="stat-sub">No valid data</div>
+      </div>
+
+      <div class="stat-card">
+        <div class="stat-label">Valid Average</div>
+        <div id="statAvg" class="stat-value">—</div>
+        <div id="statUnitAvg" class="stat-sub">Mean of valid samples</div>
+      </div>
+    </section>
+
+    <!-- Telemetry Log Table -->
+    <main class="card table-card" aria-label="Timestamped sensor readings">
+      <div class="table-header">
+        <h2 class="table-title">Telemetry Log</h2>
+        <div class="filter-pills" role="group" aria-label="Filter readings by validity">
+          <button type="button" class="pill-btn" data-view="all" aria-pressed="true">All</button>
+          <button type="button" class="pill-btn" data-view="valid" aria-pressed="false">Valid</button>
+          <button type="button" class="pill-btn" data-view="invalid" aria-pressed="false">Invalid / Flagged</button>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Timestamp (ISO &amp; Local)</th>
+              <th>Sensor</th>
+              <th>Raw Value</th>
+              <th>Effective Value</th>
+              <th>Unit</th>
+              <th>Status</th>
+              <th>Notes / Reason</th>
+            </tr>
+          </thead>
+          <tbody id="readingsBody"></tbody>
+        </table>
+      </div>
+
+      <div id="emptyBox" class="empty-box">
+        <strong>No readings recorded yet.</strong>
+        <p style="margin:4px 0 0;font-size:0.86rem;">
+          Click <strong>Start Logging</strong> for continuous sampling, <strong>Step Once</strong> for a single sample, or <strong>Inject Fault Reading</strong> to test invalid handling.
+        </p>
+      </div>
+    </main>
+
+    <p class="footer-note">
+      Readings are saved automatically to <code>localStorage</code> under <code>sensor_logger_records_v1</code>.
+    </p>
+  </div>
+
+  <script>
+    /**
+     * Sensor Data Logger — Single-File Telemetry Application
+     *
+     * Architecture & Logic:
+     * 1. Sensor Profiles: Defines realistic nominal ranges, default valid bounds, units,
+     *    and random-walk simulation parameters for Temperature (°C), Humidity (% RH),
+     *    Pressure (hPa), and Voltage (V).
+     * 2. Sampling Engine: Uses a configurable interval (ms or seconds converted to ms)
+     *    with Start/Pause and single-step sampling.
+     * 3. Validation & Fault Policy: Checks for NaN/null/non-finite values, bus faults,
+     *    and out-of-bounds readings. Supports three policies:
+     *      - flag_quarantine: Marks reading Invalid; effectiveValue is null so it never enters valid stats.
+     *      - clamp: Clamps numeric value into [validMin, validMax] and marks Flagged/Adjusted.
+     *      - interpolate: Linearly interpolates from previous valid reading and marks Flagged/Interpolated.
+     * 4. Persistence & Export: Stores readings & config in localStorage; exports clean CSV or JSON;
+     *    uses an inline confirmation strip (no browser confirm/alert).
+     */
+    (function () {
+      "use strict";
+
+      const STORAGE_RECORDS_KEY = "sensor_logger_records_v1";
+      const STORAGE_CONFIG_KEY = "sensor_logger_config_v1";
+      const MAX_STORED_READINGS = 500;
+
+      const SENSOR_PROFILES = {
+        temperature: {
+          label: "Temperature",
+          unit: "°C",
+          defaultMin: -10,
+          defaultMax: 60,
+          nominal: 23.5,
+          step: 0.6,
+          decimals: 2
+        },
+        humidity: {
+          label: "Humidity",
+          unit: "% RH",
+          defaultMin: 5,
+          defaultMax: 95,
+          nominal: 48.0,
+          step: 1.4,
+          decimals: 1
+        },
+        pressure: {
+          label: "Barometric Pressure",
+          unit: "hPa",
+          defaultMin: 900,
+          defaultMax: 1060,
+          nominal: 1013.25,
+          step: 1.2,
+          decimals: 2
+        },
+        voltage: {
+          label: "Bus Voltage",
+          unit: "V",
+          defaultMin: 0.0,
+          defaultMax: 5.5,
+          nominal: 3.3,
+          step: 0.05,
+          decimals: 3
+        }
+      };
+
+      // Application state
+      let config = {
+        sensorType: "temperature",
+        intervalValue: 1000,
+        intervalUnit: "ms",
+        validMin: -10,
+        validMax: 60,
+        faultMode: "flag_quarantine"
+      };
+
+      let readings = [];
+      let isRunning = false;
+      let timerId = null;
+      let currentViewFilter = "all";
+      let lastSimValue = SENSOR_PROFILES.temperature.nominal;
+      let faultInjectCursor = 0;
+
+      // DOM references
+      const sensorTypeEl = document.getElementById("sensorType");
+      const intervalValueEl = document.getElementById("intervalValue");
+      const intervalUnitEl = document.getElementById("intervalUnit");
+      const validMinEl = document.getElementById("validMin");
+      const validMaxEl = document.getElementById("validMax");
+      const faultModeEl = document.getElementById("faultMode");
+
+      const toggleLogBtn = document.getElementById("toggleLogBtn");
+      const stepBtn = document.getElementById("stepBtn");
+      const injectFaultBtn = document.getElementById("injectFaultBtn");
+      const exportCsvBtn = document.getElementById("exportCsvBtn");
+      const exportJsonBtn = document.getElementById("exportJsonBtn");
+      const clearStorageBtn = document.getElementById("clearStorageBtn");
+
+      const confirmClearStrip = document.getElementById("confirmClearStrip");
+      const confirmClearYes = document.getElementById("confirmClearYes");
+      const confirmClearNo = document.getElementById("confirmClearNo");
+      const noticeBar = document.getElementById("noticeBar");
+
+      const streamBadge = document.getElementById("streamBadge");
+      const streamStatusText = document.getElementById("streamStatusText");
+
+      const statTotalEl = document.getElementById("statTotal");
+      const statIntervalInfoEl = document.getElementById("statIntervalInfo");
+      const statValidCountEl = document.getElementById("statValidCount");
+      const statValidRatioEl = document.getElementById("statValidRatio");
+      const statInvalidCountEl = document.getElementById("statInvalidCount");
+      const statMinEl = document.getElementById("statMin");
+      const statMaxEl = document.getElementById("statMax");
+      const statAvgEl = document.getElementById("statAvg");
+      const statUnitMinEl = document.getElementById("statUnitMin");
+      const statUnitMaxEl = document.getElementById("statUnitMax");
+      const statUnitAvgEl = document.getElementById("statUnitAvg");
+
+      const readingsBodyEl = document.getElementById("readingsBody");
+      const emptyBoxEl = document.getElementById("emptyBox");
+      const viewPillButtons = Array.from(document.querySelectorAll(".pill-btn"));
+
+      /**
+       * Displays a non-blocking notice banner in the control card.
+       * @param {string} message
+       * @param {boolean} [isError=false]
+       */
+      function showNotice(message, isError = false) {
+        noticeBar.textContent = message;
+        noticeBar.classList.toggle("is-error", isError);
+        noticeBar.hidden = false;
+      }
+
+      function hideNotice() {
+        noticeBar.textContent = "";
+        noticeBar.hidden = true;
+      }
+
+      /**
+       * Computes sampling interval in milliseconds, enforcing a safe minimum (>= 100 ms).
+       * @returns {number}
+       */
+      function getIntervalMs() {
+        const rawVal = Number(intervalValueEl.value);
+        const unit = intervalUnitEl.value;
+        if (!Number.isFinite(rawVal) || rawVal <= 0) {
+          return 1000;
+        }
+        const ms = unit === "s" ? rawVal * 1000 : rawVal;
+        return Math.max(100, Math.round(ms));
+      }
+
+      /**
+       * Loads configuration and readings from localStorage safely.
+       */
+      function loadFromStorage() {
+        try {
+          const rawCfg = window.localStorage.getItem(STORAGE_CONFIG_KEY);
+          if (rawCfg) {
+            const parsedCfg = JSON.parse(rawCfg);
+            if (parsedCfg && typeof parsedCfg === "object") {
+              if (SENSOR_PROFILES[parsedCfg.sensorType]) {
+                config.sensorType = parsedCfg.sensorType;
+              }
+              if (Number.isFinite(Number(parsedCfg.intervalValue)) && Number(parsedCfg.intervalValue) > 0) {
+                config.intervalValue = Number(parsedCfg.intervalValue);
+              }
+              if (parsedCfg.intervalUnit === "ms" || parsedCfg.intervalUnit === "s") {
+                config.intervalUnit = parsedCfg.intervalUnit;
+              }
+              if (Number.isFinite(Number(parsedCfg.validMin))) {
+                config.validMin = Number(parsedCfg.validMin);
+              }
+              if (Number.isFinite(Number(parsedCfg.validMax))) {
+                config.validMax = Number(parsedCfg.validMax);
+              }
+              if (["flag_quarantine", "clamp", "interpolate"].includes(parsedCfg.faultMode)) {
+                config.faultMode = parsedCfg.faultMode;
+              }
+            }
+          }
+        } catch (err) {
+          // Ignore malformed config and keep defaults
+        }
+
+        try {
+          const rawRec = window.localStorage.getItem(STORAGE_RECORDS_KEY);
+          if (rawRec) {
+            const parsedRec = JSON.parse(rawRec);
+            if (Array.isArray(parsedRec)) {
+              readings = parsedRec.filter((r) => r && typeof r === "object" && typeof r.isoTimestamp === "string");
+            }
+          }
+        } catch (err) {
+          showNotice("Unable to read stored readings from localStorage.", true);
+        }
+
+        const profile = SENSOR_PROFILES[config.sensorType];
+        lastSimValue = profile.nominal;
+      }
+
+      function saveConfig() {
+        try {
+          window.localStorage.setItem(STORAGE_CONFIG_KEY, JSON.stringify(config));
+        } catch (err) {
+          // Non-fatal if storage quota exceeded
+        }
+      }
+
+      function saveReadings() {
+        try {
+          window.localStorage.setItem(STORAGE_RECORDS_KEY, JSON.stringify(readings));
+        } catch (err) {
+          showNotice("Storage quota reached or localStorage blocked; new readings stay in current session.", true);
+        }
+      }
+
+      /**
+       * Syncs form inputs with current config state.
+       */
+      function syncControlsFromConfig() {
+        sensorTypeEl.value = config.sensorType;
+        intervalValueEl.value = String(config.intervalValue);
+        intervalUnitEl.value = config.intervalUnit;
+        validMinEl.value = String(config.validMin);
+        validMaxEl.value = String(config.validMax);
+        faultModeEl.value = config.faultMode;
+      }
+
+      /**
+       * Generates a simulated raw reading (either normal random-walk or injected fault).
+       * @param {boolean} injectFault
+       * @returns {{ rawValue: number | null | string, injectedType: string | null }}
+       */
+      function generateRawReading(injectFault) {
+        const profile = SENSOR_PROFILES[config.sensorType];
+
+        if (injectFault) {
+          const faultPatterns = [
+            { rawValue: Number.NaN, injectedType: "NaN", note: "Injected NaN (ADC conversion failure)" },
+            { rawValue: config.validMax + Math.max(15, Math.abs(config.validMax) * 0.25), injectedType: "HIGH_OUT_OF_RANGE", note: "Injected out-of-range high reading" },
+            { rawValue: config.validMin - Math.max(15, Math.abs(config.validMin) * 0.25), injectedType: "LOW_OUT_OF_RANGE", note: "Injected out-of-range low reading" },
+            { rawValue: null, injectedType: "NULL_FAULT", note: "Injected null / disconnected sensor bus" }
+          ];
+          const chosen = faultPatterns[faultInjectCursor % faultPatterns.length];
+          faultInjectCursor += 1;
+          return chosen;
+        }
+
+        // Gentle bounded random walk around nominal value
+        const delta = (Math.random() * 2 - 1) * profile.step;
+        const pullToNominal = (profile.nominal - lastSimValue) * 0.08;
+        const nextVal = Number((lastSimValue + delta + pullToNominal).toFixed(profile.decimals));
+        lastSimValue = nextVal;
+        return { rawValue: nextVal, injectedType: null, note: null };
+      }
+
+      /**
+       * Finds the most recent reading that has a finite numeric effectiveValue.
+       * @returns {number | null}
+       */
+      function findLastValidNumericValue() {
+        for (let i = 0; i < readings.length; i += 1) {
+          const val = readings[i].effectiveValue;
+          if (typeof val === "number" && Number.isFinite(val)) {
+            return val;
+          }
+        }
+        return SENSOR_PROFILES[config.sensorType].nominal;
+      }
+
+      /**
+       * Validates a raw reading against configured min/max and applies the chosen fault policy.
+       * @param {number | null | string} rawValue
+       * @param {string | null} injectedNote
+       */
+      function evaluateReading(rawValue, injectedNote) {
+        const minBound = Number(validMinEl.value);
+        const maxBound = Number(validMaxEl.value);
+        const hasValidBounds = Number.isFinite(minBound) && Number.isFinite(maxBound) && minBound <= maxBound;
+
+        const isNumeric = typeof rawValue === "number" && Number.isFinite(rawValue);
+        const outOfRange = isNumeric && hasValidBounds && (rawValue < minBound || rawValue > maxBound);
+
+        if (!isNumeric || outOfRange) {
+          const reason = injectedNote
+            ? injectedNote
+            : !isNumeric
+              ? `Non-numeric / NaN / null sensor reading (${String(rawValue)})`
+              : `Out of valid range [${minBound}, ${maxBound}]`;
+
+          if (config.faultMode === "clamp" && isNumeric && hasValidBounds) {
+            const clamped = Math.min(maxBound, Math.max(minBound, rawValue));
+            return {
+              status: "adjusted",
+              statusLabel: "Flagged (Clamped)",
+              effectiveValue: clamped,
+              notes: `${reason} → clamped to ${clamped}`
+            };
+          }
+
+          if (config.faultMode === "interpolate") {
+            const prevValid = findLastValidNumericValue();
+            if (typeof prevValid === "number" && Number.isFinite(prevValid)) {
+              const interpVal = isNumeric && hasValidBounds
+                ? Number(((prevValid + Math.min(maxBound, Math.max(minBound, rawValue))) / 2).toFixed(2))
+                : prevValid;
+              return {
+                status: "adjusted",
+                statusLabel: "Flagged (Interpolated)",
+                effectiveValue: interpVal,
+                notes: `${reason} → interpolated to ${interpVal}`
+              };
+            }
+          }
+
+          // Default: Flag & Quarantine (effectiveValue = null so valid stats ignore it)
+          return {
+            status: "invalid",
+            statusLabel: "Invalid / Quarantined",
+            effectiveValue: null,
+            notes: reason
+          };
+        }
+
+        return {
+          status: "valid",
+          statusLabel: "Valid",
+          effectiveValue: rawValue,
+          notes: "Within configured range"
+        };
+      }
+
+      /**
+       * Captures a single timestamped sensor reading and updates state/storage/UI.
+       * @param {boolean} [injectFault=false]
+       */
+      function recordSample(injectFault = false) {
+        const minBound = Number(validMinEl.value);
+        const maxBound = Number(validMaxEl.value);
+        if (!Number.isFinite(minBound) || !Number.isFinite(maxBound) || minBound > maxBound) {
+          showNotice("Valid Min must be less than or equal to Valid Max.", true);
+          return;
+        }
+
+        config.validMin = minBound;
+        config.validMax = maxBound;
+        saveConfig();
+
+        const now = new Date();
+        const profile = SENSOR_PROFILES[config.sensorType];
+        const generated = generateRawReading(injectFault);
+        const evaluated = evaluateReading(generated.rawValue, generated.note);
+
+        const record = {
+          id: `${now.getTime()}_${Math.random().toString(36).slice(2, 7)}`,
+          isoTimestamp: now.toISOString(),
+          localTimestamp: now.toLocaleString(),
+          sensorKey: config.sensorType,
+          sensorLabel: profile.label,
+          unit: profile.unit,
+          rawValue: Number.isNaN(generated.rawValue) ? "NaN" : generated.rawValue,
+          effectiveValue: evaluated.effectiveValue,
+          status: evaluated.status,
+          statusLabel: evaluated.statusLabel,
+          notes: evaluated.notes
+        };
+
+        readings = [record, ...readings].slice(0, MAX_STORED_READINGS);
+        saveReadings();
+        render();
+      }
+
+      /**
+       * Starts or pauses continuous interval logging.
+       */
+      function setLoggingState(running) {
+        isRunning = running;
+        if (timerId !== null) {
+          window.clearInterval(timerId);
+          timerId = null;
+        }
+
+        if (isRunning) {
+          const intervalMs = getIntervalMs();
+          recordSample(false);
+          timerId = window.setInterval(() => {
+            recordSample(false);
+          }, intervalMs);
+          toggleLogBtn.textContent = "Pause Logging";
+          streamBadge.classList.add("is-running");
+          streamStatusText.textContent = `Logging · ${intervalMs} ms`;
+        } else {
+          toggleLogBtn.textContent = "Start Logging";
+          streamBadge.classList.remove("is-running");
+          streamStatusText.textContent = `Paused · ${getIntervalMs()} ms`;
+        }
+      }
+
+      /**
+       * Computes summary statistics across all readings and valid numeric readings.
+       */
+      function computeStats() {
+        const total = readings.length;
+        const validRecords = readings.filter(
+          (r) => r.status === "valid" && typeof r.effectiveValue === "number" && Number.isFinite(r.effectiveValue)
+        );
+        const invalidCount = total - validRecords.length;
+        const validCount = validRecords.length;
+
+        if (validCount === 0) {
+          return {
+            total,
+            validCount,
+            invalidCount,
+            validRate: total > 0 ? "0%" : "—",
+            min: null,
+            max: null,
+            avg: null
+          };
+        }
+
+        let min = validRecords[0].effectiveValue;
+        let max = validRecords[0].effectiveValue;
+        let sum = 0;
+
+        for (let i = 0; i < validCount; i += 1) {
+          const v = validRecords[i].effectiveValue;
+          if (v < min) min = v;
+          if (v > max) max = v;
+          sum += v;
+        }
+
+        return {
+          total,
+          validCount,
+          invalidCount,
+          validRate: `${Math.round((validCount / total) * 100)}%`,
+          min,
+          max,
+          avg: Number((sum / validCount).toFixed(3))
+        };
+      }
+
+      /**
+       * Renders summary cards and filtered telemetry rows.
+       */
+      function render() {
+        const profile = SENSOR_PROFILES[config.sensorType];
+        const stats = computeStats();
+        const intervalMs = getIntervalMs();
+
+        streamStatusText.textContent = `${isRunning ? "Logging" : "Paused"} · ${intervalMs} ms`;
+        statIntervalInfoEl.textContent = `Interval: ${intervalMs} ms`;
+
+        statTotalEl.textContent = String(stats.total);
+        statValidCountEl.textContent = String(stats.validCount);
+        statValidRatioEl.textContent = `${stats.validRate} valid rate`;
+        statInvalidCountEl.textContent = String(stats.invalidCount);
+
+        if (stats.min !== null) {
+          statMinEl.textContent = String(stats.min);
+          statMaxEl.textContent = String(stats.max);
+          statAvgEl.textContent = String(stats.avg);
+          statUnitMinEl.textContent = `${profile.unit} (valid only)`;
+          statUnitMaxEl.textContent = `${profile.unit} (valid only)`;
+          statUnitAvgEl.textContent = `${profile.unit} (valid only)`;
+        } else {
+          statMinEl.textContent = "—";
+          statMaxEl.textContent = "—";
+          statAvgEl.textContent = "—";
+          statUnitMinEl.textContent = "No valid readings";
+          statUnitMaxEl.textContent = "No valid readings";
+          statUnitAvgEl.textContent = "No valid readings";
+        }
+
+        const filtered = readings.filter((r) => {
+          if (currentViewFilter === "valid") return r.status === "valid";
+          if (currentViewFilter === "invalid") return r.status !== "valid";
+          return true;
+        });
+
+        readingsBodyEl.innerHTML = "";
+
+        if (filtered.length === 0) {
+          emptyBoxEl.hidden = false;
+          return;
+        }
+
+        emptyBoxEl.hidden = true;
+        const fragment = document.createDocumentFragment();
+
+        filtered.forEach((rec) => {
+          const tr = document.createElement("tr");
+          if (rec.status === "invalid") tr.className = "row-invalid";
+          if (rec.status === "adjusted") tr.className = "row-adjusted";
+
+          const tdTime = document.createElement("td");
+          tdTime.className = "mono";
+          const isoLine = document.createElement("div");
+          isoLine.textContent = rec.isoTimestamp;
+          const localLine = document.createElement("div");
+          localLine.style.fontSize = "0.75rem";
+          localLine.style.color = "var(--ink-muted)";
+          localLine.textContent = rec.localTimestamp;
+          tdTime.append(isoLine, localLine);
+
+          const tdSensor = document.createElement("td");
+          tdSensor.textContent = rec.sensorLabel;
+
+          const tdRaw = document.createElement("td");
+          tdRaw.className = "mono";
+          tdRaw.textContent = rec.rawValue === null ? "null" : String(rec.rawValue);
+
+          const tdEff = document.createElement("td");
+          tdEff.className = "mono";
+          tdEff.textContent =
+            rec.effectiveValue === null || rec.effectiveValue === undefined
+              ? "Quarantined"
+              : String(rec.effectiveValue);
+
+          const tdUnit = document.createElement("td");
+          tdUnit.className = "mono";
+          tdUnit.textContent = rec.unit;
+
+          const tdStatus = document.createElement("td");
+          const badge = document.createElement("span");
+          badge.className = `badge ${
+            rec.status === "valid"
+              ? "badge-valid"
+              : rec.status === "adjusted"
+                ? "badge-adjusted"
+                : "badge-invalid"
+          }`;
+          badge.textContent = rec.statusLabel;
+          tdStatus.appendChild(badge);
+
+          const tdNotes = document.createElement("td");
+          tdNotes.style.color = "var(--ink-secondary)";
+          tdNotes.textContent = rec.notes || "";
+
+          tr.append(tdTime, tdSensor, tdRaw, tdEff, tdUnit, tdStatus, tdNotes);
+          fragment.appendChild(tr);
+        });
+
+        readingsBodyEl.appendChild(fragment);
+      }
+
+      /**
+       * Triggers a client-side file download.
+       * @param {string} filename
+       * @param {string} content
+       * @param {string} mimeType
+       */
+      function downloadFile(filename, content, mimeType) {
+        const blob = new Blob([content], { type: mimeType });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = filename;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 500);
+      }
+
+      function escapeCsv(val) {
+        const str = val === null || val === undefined ? "" : String(val);
+        if (/[",\n\r]/.test(str)) {
+          return `"${str.replace(/"/g, '""')}"`;
+        }
+        return str;
+      }
+
+      function exportAsCsv() {
+        if (readings.length === 0) {
+          showNotice("No readings available to export.", true);
+          return;
+        }
+        const headers = [
+          "id",
+          "iso_timestamp",
+          "local_timestamp",
+          "sensor",
+          "raw_value",
+          "effective_value",
+          "unit",
+          "status",
+          "status_label",
+          "notes"
+        ];
+        const rows = readings.map((r) =>
+          [
+            r.id,
+            r.isoTimestamp,
+            r.localTimestamp,
+            r.sensorLabel,
+            r.rawValue,
+            r.effectiveValue,
+            r.unit,
+            r.status,
+            r.statusLabel,
+            r.notes
+          ]
+            .map(escapeCsv)
+            .join(",")
+        );
+        const csv = [headers.join(","), ...rows].join("\n");
+        downloadFile(`sensor_readings_${Date.now()}.csv`, csv, "text/csv;charset=utf-8;");
+        showNotice(`Exported ${readings.length} readings as CSV.`);
+      }
+
+      function exportAsJson() {
+        if (readings.length === 0) {
+          showNotice("No readings available to export.", true);
+          return;
+        }
+        const payload = {
+          exportedAt: new Date().toISOString(),
+          config,
+          summary: computeStats(),
+          readings
+        };
+        downloadFile(
+          `sensor_readings_${Date.now()}.json`,
+          JSON.stringify(payload, null, 2),
+          "application/json;charset=utf-8;"
+        );
+        showNotice(`Exported ${readings.length} readings as JSON.`);
+      }
+
+      // Event bindings
+      sensorTypeEl.addEventListener("change", () => {
+        const nextType = sensorTypeEl.value;
+        if (!SENSOR_PROFILES[nextType]) return;
+        const prof = SENSOR_PROFILES[nextType];
+        config.sensorType = nextType;
+        config.validMin = prof.defaultMin;
+        config.validMax = prof.defaultMax;
+        lastSimValue = prof.nominal;
+        validMinEl.value = String(prof.defaultMin);
+        validMaxEl.value = String(prof.defaultMax);
+        hideNotice();
+        saveConfig();
+        render();
+      });
+
+      function handleIntervalChange() {
+        config.intervalValue = Number(intervalValueEl.value) || 1000;
+        config.intervalUnit = intervalUnitEl.value;
+        saveConfig();
+        if (isRunning) {
+          setLoggingState(true);
+        } else {
+          render();
+        }
+      }
+
+      intervalValueEl.addEventListener("change", handleIntervalChange);
+      intervalUnitEl.addEventListener("change", handleIntervalChange);
+
+      faultModeEl.addEventListener("change", () => {
+        config.faultMode = faultModeEl.value;
+        saveConfig();
+      });
+
+      toggleLogBtn.addEventListener("click", () => {
+        hideNotice();
+        setLoggingState(!isRunning);
+      });
+
+      stepBtn.addEventListener("click", () => {
+        hideNotice();
+        recordSample(false);
+      });
+
+      injectFaultBtn.addEventListener("click", () => {
+        hideNotice();
+        recordSample(true);
+      });
+
+      exportCsvBtn.addEventListener("click", exportAsCsv);
+      exportJsonBtn.addEventListener("click", exportAsJson);
+
+      clearStorageBtn.addEventListener("click", () => {
+        confirmClearStrip.hidden = false;
+      });
+
+      confirmClearNo.addEventListener("click", () => {
+        confirmClearStrip.hidden = true;
+      });
+
+      confirmClearYes.addEventListener("click", () => {
+        setLoggingState(false);
+        readings = [];
+        try {
+          window.localStorage.removeItem(STORAGE_RECORDS_KEY);
+        } catch (err) {
+          // Ignore storage error
+        }
+        confirmClearStrip.hidden = true;
+        showNotice("All stored readings cleared.");
+        render();
+      });
+
+      viewPillButtons.forEach((btn) => {
+        btn.addEventListener("click", () => {
+          currentViewFilter = btn.dataset.view || "all";
+          viewPillButtons.forEach((b) => {
+            b.setAttribute("aria-pressed", String(b === btn));
+          });
+          render();
+        });
+      });
+
+      // Boot
+      loadFromStorage();
+      syncControlsFromConfig();
+      render();
+    })();
+  </script>
+</body>
+</html>
